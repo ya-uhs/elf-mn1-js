@@ -1,0 +1,24 @@
+[package]
+name = "mn1-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "r1cebank/elf-mn1-sdk を ブラウザから呼ぶための薄い WASM ラッパー"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# SDK は機能なし（std のみ）で使う。版はコミットで固定する（0.2.0 相当）
+[dependencies]
+elf-mn1-sdk = { git = "https://github.com/r1cebank/elf-mn1-sdk", rev = "1b40a70ea95ee9b17cd5ea6c06eab8df0a6b2d6d", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]
