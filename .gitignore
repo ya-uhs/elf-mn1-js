@@ -1,0 +1,6 @@
+node_modules/
+dist/
+core-rs/target/
+.DS_Store
+# 実機から読んだ個体固有のデータ（配布しない）
+local/
