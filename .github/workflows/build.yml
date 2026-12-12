@@ -1,0 +1,66 @@
+# 押すたびにビルドとテスト。v で始まるタグなら、通ったものを Releases に置く。
+#   npm version patch && git push --follow-tags
+# WASM（src/mn1_core.wasm）はコミット済みのものを使うので、Rust は要らない。
+name: build
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # 同じリポジトリのブランチは push の側で動くので、PR ではフォークからのものだけ
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04   # Playwright 1.60 が対応している版
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - name: タグと package.json の版が同じか
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npx playwright-core install --with-deps chromium
+      - name: 並べ替えとプレーヤーの通し試験（偽の本体、SwiftShader）
+        run: node test/browser.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Releases に置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'NOTES'
+          - **mn1-player.html** — ダウンロードして Chrome で開くだけ。動画・写真（2D / SBS / VR180 など）を ELF-MN1 に立体で出す
+          - **elf-mn1.js** — 自分の Web アプリから `import` して使うドライバ
+
+          ---
+
+          - **mn1-player.html** — Download it and open it in Chrome. Plays 2D, SBS and VR180 media in stereo on the ELF-MN1
+          - **elf-mn1.js** — The driver, for `import` in your own web app
+          NOTES
+          gh release create "$GITHUB_REF_NAME" dist/mn1-player.html dist/elf-mn1.js --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
