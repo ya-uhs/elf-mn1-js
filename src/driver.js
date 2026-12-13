@@ -24,7 +24,7 @@ const manual = (message) => Object.assign(new Error(message), { manual: true });
 
 export class MN1Driver extends EventTarget {
   /** core は読み込み済みの MN1Core。ふつうは createDriver() で作る */
-  constructor(core, { storageKey = "mn1-driver" } = {}) {
+  constructor(core, { storageKey = "elf-mn1-js" } = {}) {
     super();
     this.core = core;
     this.tracker = new MN1Tracker(core);
@@ -78,7 +78,7 @@ export class MN1Driver extends EventTarget {
     // 画面情報がない場合、手動指定後に等倍表示を抜けたら再指定が必要。
     if (!this._details && this._onPanel && (w !== SIGNAL.w || h !== SIGNAL.h)) this._target = null;
     const selected = this._target && (!this._details || this._details.currentScreen === this._target);
-    const onPanel = o.force || !!(selected && w === SIGNAL.w && h === SIGNAL.h);
+    const onPanel = !!(selected && w === SIGNAL.w && h === SIGNAL.h);
     const viewport = panelViewport(w, h) || { x: 0, y: 0, width: w, height: h };
     const view = currentView(this.core, this.tracker, o, near, far);
     this.last = { view, raster: this._raster, viewport, onPanel, mode: onPanel ? o.mode : "left" };

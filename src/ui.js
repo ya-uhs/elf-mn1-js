@@ -115,7 +115,7 @@ export function mountUI({ driver, title = "", sections = [], keysHelp = "" }) {
     ...sections.map(paramSection),
     paramSection({ title: t("立体の調整", "Display settings"), params: driver.params, open: false, keys: ["strength", "ipd", "distance"] }),
     paramSection({ title: t("詳細設定", "Advanced"), params: driver.params, open: false, keys: ["phase", "swap", "guard", "gain", "stabilize", "lead"] }),
-    paramSection({ title: t("表示テスト", "Diagnostics"), element: part("diagnostics", "div", { className: "status" }), params: driver.params, open: false, keys: ["mode", "force"] }),
+    paramSection({ title: t("表示テスト", "Diagnostics"), element: part("diagnostics", "div", { className: "status" }), params: driver.params, open: false, keys: ["mode"] }),
     paramSection({ title: t("操作方法", "Shortcuts"), open: false, element: el("p", { className: "status",
       innerText: [t("P 操作パネル / M 札・縁の確認 / ← → 左右位置 / S 左右交換", "P Controls · M Test pattern · ← → Phase · S Swap eyes"), keysHelp].join("\n") }) }));
   const gear = el("button", { type: "button", className: "mn1-gear", textContent: "⚙", title: t("操作パネル（P）", "Controls (P)"), onclick: () => ui.toggle(true) });

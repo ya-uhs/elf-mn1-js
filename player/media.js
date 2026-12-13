@@ -51,12 +51,6 @@ export class Media {
     return Media._video(name, { src: URL.createObjectURL(blob) });
   }
 
-  static async fromURL(url) {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(t(`読めない: ${url}（${r.status}）`, `Cannot load ${url} (${r.status})`));
-    return Media.fromBlob(await r.blob(), decodeURIComponent(new URL(url, location.href).pathname.split("/").pop()));
-  }
-
   /** ほかのウィンドウや画面を映す。ユーザー操作の中で呼ぶ */
   static async capture() {
     const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false });

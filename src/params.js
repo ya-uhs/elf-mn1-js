@@ -1,4 +1,5 @@
 import { t } from "./lang.js";
+import { DEFAULT_DISTANCE_MM } from "./panel.js";
 // 調整できる値の定義と入れ物。画面（ui.js）はこの定義から作るので、項目を足すときはここ（か、アプリ側の定義）だけでよい。
 //
 // 項目の形:
@@ -25,10 +26,10 @@ export const DRIVER_PARAMS = [
     hint: t("札が混ざって見えるときに動かす（レンズの周期）。ふつうは 0 で合う", "Adjust if the L and R labels overlap. Start at zero.") },
   { key: "swap", label: t("左右を交換", "Swap eyes"), type: "check", def: false, hint: t("左目に R が見えるときに入れる", "Enable if your left eye sees R.") },
   { key: "strength", label: t("立体感", "3D strength"), min: 0, max: 1, step: 0.05, def: 1, format: pct,
-    hint: t("左右のカメラの間隔。疲れるとき・二重に見えるときに下げる。0 で平面", "Reduce the camera separation if you see double. Zero gives a flat image.") },
+    hint: t("左右のカメラの間隔。疲れるとき・二重に見えるときに下げる。SBS などの映像そのものの立体感は変わらない", "Camera separation. Reduce it if you see double. Stereo media keeps its own depth.") },
   { key: "ipd", label: t("目の間隔", "Eye spacing"), min: 50, max: 80, step: 0.5, def: null, auto: t("実測", "Auto"), format: (v) => `${v.toFixed(1)} mm`,
     hint: t("センサーの実測の代わりに使う瞳孔間距離", "Override the measured distance between your pupils.") },
-  { key: "distance", label: t("固定の距離", "Distance"), min: 250, max: 800, step: 10, def: 380, format: (v) => `${(v / 10).toFixed(0)} cm`,
+  { key: "distance", label: t("固定の距離", "Distance"), min: 250, max: 800, step: 10, def: DEFAULT_DISTANCE_MM, format: (v) => `${(v / 10).toFixed(0)} cm`,
     hint: t("顔を追えていないときに使う、正面からの距離", "Viewing distance when tracking is unavailable.") },
   { key: "guard", label: t("二重像の抑制", "Ghosting"), min: 0, max: 0.1, step: 0.005, def: 0, format: (v) => v.toFixed(3),
     hint: t("左右の境目で片目だけの光を弱める。SDK のデモは 0.045。上げすぎると細い線が暗くなる", "Reduce leakage at the lens boundary. High values darken fine lines.") },
@@ -37,8 +38,6 @@ export const DRIVER_PARAMS = [
   { key: "stabilize", label: t("揺れを抑える", "Stabilize"), type: "check", def: true, hint: t("止まっているときの目の位置の細かい揺れをならす", "Smooth out small movements when holding still.") },
   { key: "lead", label: t("動きの先読み", "Prediction"), min: 0, max: 60, step: 2, def: 0, format: (v) => `${v} ms`,
     hint: t("頭を横に動かしたときの遅れを見越す。上げると揺れやすい", "Offset tracking delay. Higher values can increase jitter.") },
-  { key: "force", label: t("どの画面でも並べ替える", "Force output"), type: "check", def: false, transient: true,
-    hint: t("出力が 3840×2160 でなくても並べ替えた画を出す（確認用）", "Test interleaving at any resolution.") },
 ];
 
 /** 値の入れ物。変わると "change" イベント（detail = { key, value }）を出し、localStorage に保存する */

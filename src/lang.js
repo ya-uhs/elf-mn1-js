@@ -1,4 +1,3 @@
-// 配布版はブラウザの言語に合わせる。?lang=en / ?lang=ja で明示できる。
-const requested = typeof window === "undefined" ? "ja" : new URLSearchParams(location.search).get("lang") || navigator.language;
-export const language = /^ja\b/i.test(requested) ? "ja" : "en";
+// 画面の言葉はブラウザの言語に合わせる（日本語でなければ英語）。
+export const language = typeof window === "undefined" || /^ja\b/i.test(navigator.language) ? "ja" : "en";
 export const t = (ja, en) => language === "ja" ? ja : en;

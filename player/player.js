@@ -1,15 +1,13 @@
 import { t, language } from "../src/lang.js";
 // MN1 プレーヤー: 動画・写真（2D、SBS、上下、色＋深度、VR180 / 360）とほかのウィンドウを、ELF-MN1 に立体で出す。
 // 画は「窓の奥に置いた画面」として描くので、頭を動かすと画面との位置関係が変わる。
-// URL: ?src=（http で開いたときの URL）、&layout= と &shape=（下の PARAMS の値）
 import { APERTURE, PANEL_MM, ParamSet, WeavePass, compileProgram, createDriver, fullscreenVertex, mountUI } from "elf-mn1-js";
 import { Demo } from "./demo.js";
 import { LAYOUTS, Media, detectLayout, eyeAspect, layoutRect } from "./media.js";
 import { KINDS, eyeFragment } from "./scene.js";
 
 document.documentElement.lang = language;
-document.title = "MN1 Driver";
-const query = new URLSearchParams(location.search);
+const title = document.title = t("MN1 プレーヤー", "MN1 Player");
 const driver = await createDriver();
 
 // ---------------------------------------------------------------- 開いているもの
@@ -47,7 +45,6 @@ const params = new ParamSet([
   { key: "room", label: t("箱の背景", "Grid"), type: "check", def: true, when: on("flat", "relief"), hint: t("奥行きの手がかりになる格子の箱。なしは黒", "Show a grid behind the image for depth cues.") },
   { key: "volume", hint: t("再生音量", "Set media volume."), label: t("音量", "Volume"), min: 0, max: 1, step: 0.02, def: 0.8, format: (v) => `${Math.round(v * 100)}%`, when: () => !!media?.video && !media.video.srcObject },
 ], "mn1-player");
-for (const key of ["layout", "shape"]) if (query.get(key)) params.set(key, query.get(key));
 params.addEventListener("change", applyVolume);
 
 // ---------------------------------------------------------------- 再生の操作
@@ -61,7 +58,7 @@ controls.innerHTML = `
     <button type="button" data-ui="prev">⏮</button><button type="button" data-ui="play">⏯</button><button type="button" data-ui="next">⏭</button>
     <input type="range" data-ui="seek" min="0" max="1" step="any" value="0"><output data-ui="time"></output></div>`;
 const ui = mountUI({
-  driver, title: "MN1 Driver",
+  driver, title,
   sections: [{ title: t("開く", "Media"), element: controls }, { title: t("映し方", "Media settings"), params, when: () => !!media }],
   keysHelp: t("スペース 再生・停止 / J L 5 秒戻る・進む / N B 次・前のファイル / R 位置を戻す\nドラッグで動かす、ホイールで大きさ", "Space Play/pause · J/L Seek · N/B Next/previous · R Reset · Drag to pan · Scroll to zoom"),
 });
@@ -76,9 +73,8 @@ function use(next) {
   const track = next.video?.srcObject?.getVideoTracks()[0];
   if (track) track.onended = () => { if (media === next) closeMedia(); };
   detected = detectLayout(media.name, media.width, media.height);
-  // 並びはファイルごとに違うので、手で選んだ値は持ち越さない（URL で指定した最初の 1 つは除く）
-  if (use.opened) for (const key of ["layout", "shape", "flip", "shift", "farWhite"]) params.set(key, params.byKey.get(key).def);
-  use.opened = true;
+  // 並びはファイルごとに違うので、手で選んだ値は持ち越さない
+  for (const key of ["layout", "shape", "flip", "shift", "farWhite"]) params.set(key, params.byKey.get(key).def);
   resetView();
   applyVolume();
   params.touch();
@@ -296,4 +292,3 @@ function loop() {
   requestAnimationFrame(loop);
 }
 loop();
-if (query.get("src") && /^https?:$/.test(location.protocol)) load(() => Media.fromURL(query.get("src")));
