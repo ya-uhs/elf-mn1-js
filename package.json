@@ -7,18 +7,16 @@
   "description": "Sony ELF-MN1 をブラウザから直接使う非公式ドライバとプレーヤー",
   "exports": {
     ".": "./src/index.js",
-    "./tools/*": "./tools/*",
-    "./test/*": "./test/*"
+    "./tools/bundle.mjs": "./tools/bundle.mjs"
   },
-  "files": ["src", "dist", "tools/bundle.mjs", "tools/embed-wasm.mjs", "LICENSE", "THIRD_PARTY.md"],
+  "files": ["src", "tools/bundle.mjs", "tools/embed-wasm.mjs", "LICENSE", "THIRD_PARTY.md"],
   "scripts": {
     "build": "node tools/build.mjs",
     "build:core": "tools/build-core.sh",
     "serve": "python3 -m http.server 8766 --bind 127.0.0.1",
     "test": "node --test test/*.test.mjs",
     "test:browser": "node tools/build.mjs && node test/browser.mjs",
-    "test:core": "PATH=\"$PATH:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin\" cargo test --locked --manifest-path core-rs/Cargo.toml",
-    "test:device": "node test/device.mjs"
+    "test:core": "PATH=\"$PATH:/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin\" cargo test --locked --manifest-path core-rs/Cargo.toml"
   },
   "dependencies": {
     "esbuild": "0.28.2"
