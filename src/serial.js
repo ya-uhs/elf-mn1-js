@@ -26,13 +26,13 @@ const now = () => performance.now() / 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = (b) => { const s = String.fromCharCode(...b), end = s.indexOf("\0"); return (end < 0 ? s : s.slice(0, end)).trim(); };
 
-/** 使えるポート（許可済み）を取る。足りなければ選択の画面を出す（ユーザー操作の中で呼ぶ） */
-export async function findPorts(ask, progress = () => {}) {
+/** 使えるポート（許可済み）を 2 つ取る。足りなければ選択の画面を出す（ユーザー操作の中で呼ぶ） */
+export async function findPorts(progress = () => {}) {
   const granted = async () => (await navigator.serial.getPorts()).filter((p) => {
     const i = p.getInfo(); return i.usbVendorId === FILTER.usbVendorId && i.usbProductId === FILTER.usbProductId;
   });
   let ports = await granted();
-  while (ask && ports.length < 2) {
+  while (ports.length < 2) {
     progress(ports.length);
     try {
       await navigator.serial.requestPort({ filters: [FILTER] });
@@ -44,7 +44,7 @@ export async function findPorts(ask, progress = () => {}) {
     if (next.length <= ports.length) throw new Error(translate("接続を押して、もう一方のポートを選んでください。", "Click Connect and select the other port."));
     ports = next;
   }
-  if (ports.length > 2 && ask) throw new Error(translate("MN1 は1台だけ接続してください。", "Connect only one ELF-MN1 at a time."));
+  if (ports.length > 2) throw new Error(translate("MN1 は1台だけ接続してください。", "Connect only one ELF-MN1 at a time."));
   return ports;
 }
 
@@ -81,6 +81,7 @@ class Channel {
 
   async close() {
     this.closing = true;
+    this.abort?.();   // 返事を待っている要求があれば、時間切れを待たずに終わらせる
     if (!this.opened) return;
     await this.reader?.cancel().catch(() => {});
     await this.done;
@@ -94,7 +95,6 @@ export class MN1Tracker extends EventTarget {
     this.core = core;
     this.state = { status: translate("未接続", "Disconnected"), model: "", firmware: "", note: "", rate: 0, updated: -Infinity, temperature: null, panel: null };
     this.running = false;
-    this.calibration = null;      // 本体から読んだ 640 バイト（個体固有。保存も送信もしない）
     this._queue = Promise.resolve();
   }
 
@@ -110,6 +110,7 @@ export class MN1Tracker extends EventTarget {
       let timer;
       const reply = new Promise((resolve, reject) => {
         timer = setTimeout(() => reject(new Error(translate(`要求 ${hex} に返事がない`, `No response to ${hex}`))), ms);
+        channel.abort = () => reject(new Error(translate("ポートを閉じた", "Port closed")));
         channel.onFrames = (frames) => {
           const f = frames.find((x) => x.group === 1 && x.item === code);
           if (!f) return;
@@ -123,6 +124,7 @@ export class MN1Tracker extends EventTarget {
       } finally {
         clearTimeout(timer);
         channel.onFrames = () => {};
+        channel.abort = null;
       }
     };
     const result = this._queue.then(run);
@@ -135,22 +137,23 @@ export class MN1Tracker extends EventTarget {
     if (ack.length !== 1 || ack[0] !== 0xff) throw new Error(translate("カメラの開始・停止への返事が想定と違う", "Unexpected camera response"));
   }
 
+  /** つなぐ。カメラの開始まで済んだら戻り、つなげなければ後始末をして例外を投げる */
   async start(ports) {
     if (this._stopping) await this._stopping;
     if (this.running) return;
-    if (ports.length < 2) { this._set({ status: translate("ポートが 2 つ必要（IF1 と IF3）", "Select both ELF-MN1 ports") }); return; }
     this.running = true;
-    this._channels = ports.slice(0, 2).map((p, i) => new Channel(this.core, i, p));
+    const channels = this._channels = ports.map((p, i) => new Channel(this.core, i, p));
     this._set({ status: translate("接続中", "Connecting"), note: "" });
     try {
-      for (const c of this._channels) {
+      for (const c of channels) {
         try { await c.open(); } catch (e) { throw new Error(translate(`開けない: ${e.message}（ほかのアプリが使っていないか）`, `Close other MN1 apps and check port access. ${e.message}`)); }
       }
       await this._setup();
     } catch (e) {
-      if (!this.running) return;   // 途中でユーザーが切った
-      console.error(e);
-      await this.stop(translate(`つなげない: ${e.message}`, `Connection failed: ${e.message}`));
+      // 途中で disconnect した（もう次の接続が始まっていることもある）
+      if (!this.running || this._channels !== channels) throw new Error(translate("接続を中止しました", "Connection cancelled"));
+      await this.stop();
+      throw e;
     }
   }
 
@@ -176,8 +179,7 @@ export class MN1Tracker extends EventTarget {
       if (part.length !== 128) throw new Error(translate(`キャリブレーションの長さが違う（${part.length}）`, `Invalid calibration size (${part.length})`));
       data.set(part, page * 128);
     }
-    const panel = this.core.setCalibration(data);
-    this.calibration = data;
+    const panel = this.core.setCalibration(data);   // 個体固有の値。保存も送信もしない
     await this._readTemperature();
     this._set({ panel });
 
@@ -185,6 +187,7 @@ export class MN1Tracker extends EventTarget {
     const [streaming] = await this._command(CMD.STATUS);
     this._cameraOn = true;   // 開始の返事を取りこぼしても動いているかもしれないので、送る前に立てる
     if (streaming === 0) await this._camera(CMD.CAMERA_START);
+    if (!this.running) throw new Error("stopped");   // カメラの返事を待つ間に切られた（start が中止として扱う）
     const t = now();
     Object.assign(this, { _nextStatus: t + STATUS_S, _nextTemperature: t + TEMPERATURE_S, _lastEvent: t,
                           _window: t, _count: 0, _lock: 0, _failures: 0, _busy: false });
@@ -238,6 +241,7 @@ export class MN1Tracker extends EventTarget {
       }
       this._failures = 0;
     } catch (e) {
+      if (!this.running) return;
       // 遅れた返事を次の要求の返事と取り違えないよう、少し空けてやり直す。続くなら切る
       console.warn(e);
       this._nextStatus = now() + 1;
@@ -266,7 +270,6 @@ export class MN1Tracker extends EventTarget {
       for (const c of this._channels || []) await c.close();
       this._channels = null;
       this._control = null;
-      this.calibration = null;
       this._set({ status, rate: 0, updated: -Infinity, model: "", firmware: "", panel: null, temperature: null, note: "" });
     })();
     try { await this._stopping; } finally { this._stopping = null; }

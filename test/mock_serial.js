@@ -1,8 +1,8 @@
 // 偽の ELF-MN1（Web Serial のモック）。CDC のポートが 2 つで、IF1 が要求に答え、IF3 が 40 バイトの通知を流す。
 //   ブラウザ: ページより先に読み込ませる（Playwright の addInitScript）。navigator.serial を差し替え、window.fakeMN1 に置く
 //   Node:     import すると globalThis.makeFakeMN1(options) が使える
-// r1cebank の手順（読み出しは引数 ff、カメラは 20 / 2f の書き込み）と、aRySt0cat の手順（動作 'R' = 0x52）の両方に答える。
-// 知らない要求には返事をせず unknown に残す。キャリブレーションは作り物（SDK の tests/display.rs の値をもとにした）。
+// src/serial.js が送る要求（読み出しは引数 ff、カメラは 20 / 2f の書き込み）にだけ答え、ほかは返事をせず unknown に残す。
+// キャリブレーションは作り物（r1cebank/elf-mn1-sdk の tests/display.rs の値をもとにした）。
 (() => {
   const info = { usbVendorId: 0x054c, usbProductId: 0x1023 };
   const hex = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join(" ");
@@ -91,14 +91,7 @@
       const item = b[4], action = b[5], arg = b.slice(7, b.length - 1);
       const reply = (payload) => setTimeout(() => IF1.send(packet(1, item, 0x41, payload)), 3);
       const ascii = (s, n) => Uint8Array.from({ length: n }, (_, i) => s.charCodeAt(i) || 0);
-      if (action === 0x52) {   // aRySt0cat の手順
-        if (item === 0x04) return reply(ascii("ELF-MN1", 13));
-        if (item === 0x20) {   // 実機の返事そのまま（長さの欄より 1 バイト短い）
-          setTimeout(() => IF1.send(Uint8Array.of(0x59, 7, 1, 1, 0x20, 0x41, 1, 0x6b)), 3);
-          if (!dev.streaming) dev.stream(true);
-          return;
-        }
-      } else if (action === 0 && item === 0x3d && arg.length === 2) {
+      if (action === 0 && item === 0x3d && arg.length === 2) {
         const at = arg[0] << 8 | arg[1];
         if (at % 128 === 0 && at < 640) return reply(o.calibration.slice(at, at + 128));
       } else if (arg.length === 1 && arg[0] === 0xff) {

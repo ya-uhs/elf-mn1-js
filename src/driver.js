@@ -35,14 +35,30 @@ export class MN1Driver extends EventTarget {
 
   get connected() { return this.tracker.running; }
 
-  /** つなぐ。初回はポートの選択が 2 回出る（IF1 と IF3。順番は問わない） */
-  async connect(progress) {
-    if (!("serial" in navigator)) throw new Error(t("Web Serial が必要です。Chrome / Edge で開いてください。", "Web Serial required. Open in Chrome or Edge."));
-    if (this.connected) return;
-    await this.tracker.start(await findPorts(true, progress));
+  /** つなぐ。許可済みのポートが足りなければ、選択の画面が最大 2 回出る（IF1 と IF3。順番は問わない）。つなげなければ例外 */
+  connect(progress) {
+    // 接続中にもう一度呼ばれたら、同じ結果を返す
+    if (!this._connecting) {
+      const attempt = this._connecting = this._connect(progress, () => this._connecting !== attempt);
+      const done = () => { if (this._connecting === attempt) this._connecting = null; };
+      attempt.then(done, done);
+    }
+    return this._connecting;
   }
 
-  async disconnect() { await this.tracker.stop(); }
+  async _connect(progress, cancelled) {
+    if (!("serial" in navigator)) throw new Error(t("Web Serial が必要です。Chrome / Edge で開いてください。", "Web Serial required. Open in Chrome or Edge."));
+    if (this.connected) return;
+    const ports = await findPorts(progress);
+    if (cancelled()) throw new Error(t("接続を中止しました", "Connection cancelled"));
+    await this.tracker.start(ports);
+  }
+
+  /** 切る。つないでいる途中なら中止し、connect() は例外で終わる */
+  async disconnect() {
+    this._connecting = null;
+    await this.tracker.stop();
+  }
 
   /**
    * 毎フレームの最初に呼ぶ。near と far は mm。戻り値:

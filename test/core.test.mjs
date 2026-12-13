@@ -4,12 +4,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { MN1Core } from "../src/core.js";
+import { CheckCore } from "./check_core.js";
+import { MN1Driver } from "../src/driver.js";
 import { MN1Tracker } from "../src/serial.js";
 import { panelFrustum, projectionFromFrustum } from "../src/view.js";
 import "./mock_serial.js";
 
 const wasm = readFileSync(new URL("../src/mn1_core.wasm", import.meta.url));
 const load = () => MN1Core.load(wasm);
+const loadCheck = () => CheckCore.load(readFileSync(new URL("mn1_core_check.wasm", import.meta.url)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(check, ms = 4000) {
   for (const end = performance.now() + ms; performance.now() < end; await sleep(10)) if (check()) return;
@@ -25,12 +28,14 @@ const requests = (dev) => dev.log.filter((l) => l.startsWith("IF1 <-")).map((l) 
 const VIEW = { distance: 380, temperature: 25 };
 
 test("接続から停止まで: SDK と同じ要求を、決めた順に送る", async () => {
-  const { dev, core, tracker } = await connect({ eyes: still() });
+  const dev = globalThis.makeFakeMN1({ eyes: still() }), core = await load(), tracker = new MN1Tracker(core), read = [];
+  core.setCalibration = (b) => { read.push([...b]); return MN1Core.prototype.setCalibration.call(core, b); };
+  await tracker.start(dev.ports);
   await until(() => tracker.tracking());
   assert.equal(tracker.state.model, "ELF-MN1");
   assert.equal(tracker.state.firmware, "01.02.00");
   assert.equal(tracker.state.temperature, 25.5);
-  assert.deepEqual([...tracker.calibration], [...dev.options.calibration]);
+  assert.deepEqual(read, [[...dev.options.calibration]]);
   const v = core.view({ ...VIEW, tracked: true });
   for (const [eye, x] of [[v.eyes[0], -20], [v.eyes[1], 40]]) {
     assert.ok(Math.abs(eye.x - x) < 0.1 && Math.abs(eye.y - 20) < 0.1 && Math.abs(eye.z - 420) < 0.1, JSON.stringify(eye));
@@ -65,15 +70,62 @@ test("カメラが止まったら、状態を確かめて開始し直す", async
   await tracker.stop();
 });
 
-test("キャリブレーションが使えなければ、カメラを動かさずにやめる", async () => {
-  const error = console.error; console.error = () => {};
+test("キャリブレーションが使えなければ、カメラを動かさずに例外を投げる", async () => {
   for (const fill of [0xff, 0]) {
-    const { dev, core, tracker } = await connect({ calibration: new Uint8Array(640).fill(fill) });
-    assert.match(tracker.state.status, /^つなげない: /);
-    assert.deepEqual([dev.starts, tracker.running, core.calibrated], [0, false, false]);
+    const dev = globalThis.makeFakeMN1({ calibration: new Uint8Array(640).fill(fill) }), core = await load(), tracker = new MN1Tracker(core);
+    await assert.rejects(tracker.start(dev.ports));
+    assert.deepEqual([dev.starts, tracker.running, core.calibrated, tracker.state.status], [0, false, false, "未接続"]);
     assert.deepEqual(dev.log.slice(-2).sort(), ["IF1 closed", "IF3 closed"]);
   }
-  console.error = error;
+});
+
+test("つなぐ途中で切ると、接続は例外で終わる", async () => {
+  const dev = globalThis.makeFakeMN1(), tracker = new MN1Tracker(await load());
+  const started = assert.rejects(tracker.start(dev.ports), /中止/);
+  await until(() => requests(dev).length > 2);
+  await tracker.stop();
+  await started;
+  assert.deepEqual([tracker.running, tracker.state.status, dev.streaming], [false, "未接続", false]);
+});
+
+test("ポートを選んでいる間に切ると、カメラを動かさずに例外で終わる", async () => {
+  const dev = globalThis.makeFakeMN1(), driver = new MN1Driver(await load());
+  let choose;
+  navigator.serial = { getPorts: () => new Promise((resolve) => { choose = () => resolve(dev.ports); }) };
+  const connecting = assert.rejects(driver.connect(), /中止/);
+  await driver.disconnect();
+  choose();
+  await connecting;
+  assert.deepEqual([driver.connected, dev.starts, dev.log], [false, 0, []]);
+});
+
+test("同時に 2 回つないでも、どちらも同じ結果になる", async () => {
+  for (const [options, status] of [[{}, "fulfilled"], [{ calibration: new Uint8Array(640) }, "rejected"]]) {
+    const dev = globalThis.makeFakeMN1(options), driver = new MN1Driver(await load());
+    navigator.serial = { getPorts: async () => dev.ports };
+    const results = await Promise.allSettled([driver.connect(), driver.connect()]);
+    const good = status === "fulfilled";
+    assert.deepEqual([results.map((r) => r.status), driver.connected, dev.starts], [[status, status], good, good ? 1 : 0]);
+    await driver.disconnect();
+  }
+});
+
+test("どの段階で切っても中止になり、すぐつなぎ直せる", async () => {
+  const whole = await connect(), total = requests(whole.dev).length;
+  await whole.tracker.stop();
+  for (let n = 0; n <= total; n++) {
+    const dev = globalThis.makeFakeMN1(), driver = new MN1Driver(await load());
+    navigator.serial = { getPorts: async () => [...dev.ports].reverse() };   // IF1 を先にして、見分ける時間を省く
+    const first = driver.connect().then(() => "接続", (e) => e.message);
+    while (requests(dev).length < n) await new Promise((r) => setImmediate(r));
+    const stopped = driver.disconnect(), second = driver.connect();
+    await stopped;
+    assert.equal(await first, "接続を中止しました", `${n} 個目の要求のあと`);
+    await second;
+    assert.deepEqual([driver.connected, dev.streaming], [true, true], `${n} 個目の要求のあと`);
+    await driver.disconnect();
+    assert.deepEqual([driver.connected, dev.streaming, dev.starts, dev.unknown], [false, false, dev.stops, []], `${n} 個目の要求のあと`);
+  }
 });
 
 test("顔がない・両目の間隔がおかしいときは追従しない。見失ったら固定の視点に戻る", async () => {
@@ -115,7 +167,7 @@ test("視点: 両目ともパネルの角が画面の角に写る。つなぐ前
 });
 
 test("左右の割合: 半分ずつに分かれ、位相 +0.5 で入れ替わる", async () => {
-  const core = await load();
+  const core = await loadCheck();
   core.setCalibration(globalThis.makeFakeMN1.calibration());
   core.view({ ...VIEW, tracked: false });
   const a = core.weightsRow(700);
