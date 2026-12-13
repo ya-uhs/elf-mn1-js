@@ -1,5 +1,6 @@
 # 押すたびにビルドとテスト。v で始まるタグなら、通ったものを Releases に置く。
-#   npm version patch && git push --follow-tags
+#   npm version minor && git push --follow-tags
+# リリースノートには、CHANGELOG.md のその版の節が入る。
 # WASM（src/mn1_core.wasm）はコミット済みのものを使うので、Rust は要らない。
 name: build
 on:
@@ -45,6 +46,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -63,4 +65,5 @@ jobs:
           - **mn1-player.html** — Download it and open it in Chrome. Plays 2D, SBS and VR180 media in stereo on the ELF-MN1
           - **elf-mn1.js** — The driver, for `import` in your own web app
           NOTES
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{on=($2==v); if(on) print "\n## 変更点 / Changes"; next} on' CHANGELOG.md >> notes.md
           gh release create "$GITHUB_REF_NAME" dist/mn1-player.html dist/elf-mn1.js --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
