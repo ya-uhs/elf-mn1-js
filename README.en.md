@@ -20,7 +20,7 @@ Optics and sensor processing come from [r1cebank/elf-mn1-sdk](https://github.com
 - An ELF-MN1 connected over USB-C
 - Chrome or Edge (Web Serial and WebGL2 are required)
 
-Only Chrome on macOS has been tested. Windows and Linux are untested.
+Developed with Chrome on macOS. Windows, Linux and Edge are untested.
 
 ## Getting started
 
@@ -36,9 +36,9 @@ Close any other app that uses the sensor.
 ### Using the player
 
 1. [Download mn1-player.html](https://github.com/ya-uhs/elf-mn1-js/releases/latest/download/mn1-player.html) and open it in Chrome.
-2. Click **Connect ELF-MN1**. The port picker appears twice. Select one ELF-MN1 port each time.
+2. Click **Connect ELF-MN1**. The first time, the port picker appears twice. Select one ELF-MN1 port each time.
 3. Click **Display on MN1**. The first time, allow the browser to manage windows.
-4. Drop a video or photo onto the window.
+4. Drop a video or photo onto the window. Click **Share screen** to show another window instead.
 
 If the window is already on the ELF-MN1, click **Use this screen** when it appears after step 3.
 
@@ -153,19 +153,19 @@ Creates a driver. Returns `Promise<MN1Driver>`.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `storageKey` | `string` | `"mn1-driver"` | localStorage key for saved settings |
+| `storageKey` | `string` | `"elf-mn1-js"` | localStorage key for saved settings |
 
 ### `MN1Driver`
 
 | Member | Description |
 | --- | --- |
-| `connect(progress?)` | Connects to the sensor. Call it from a user action such as a click. `progress(n)` is called before each port picker with the number of ports already selected (0, then 1) |
-| `disconnect()` | Stops the sensor and disconnects |
+| `connect(progress?)` | Connects to the sensor. Call it from a user action such as a click. `progress(n)` is called before each port picker with the number of ports already selected (0, then 1). Throws if the connection fails |
+| `disconnect()` | Stops the sensor and disconnects. If a connection is in progress, cancels it and `connect()` throws |
 | `connected` | `true` while connected |
 | `show(element?, { current }?)` | Goes fullscreen on the ELF-MN1. Call it from a user action. If the display can't be identified, it throws an error with `manual: true`. Pass `current: true` to use the current display |
 | `frame(near = 10, far = 3000)` | Returns the current viewpoint and render size. Call it every frame |
 | `status()` | Returns display strings as `{ sensor, diagnostics, output }` |
-| `visibleArea()` | Returns the part of the window visible on the ELF-MN1 as `{ x, width }` in CSS pixels, or `null` if none is |
+| `visibleArea()` | Returns the part of the window visible on the ELF-MN1 as `{ x, width }` in CSS pixels, or `null` if none is. If the ELF-MN1 can't be identified, any 3840×2160 display is treated as the ELF-MN1 |
 | `params` | The settings, as a `ParamSet` |
 | `"change"` event | Fires when the connection or output state changes |
 
@@ -227,11 +227,11 @@ params.get("speed");   // 1
 | `nudge(key, n)` | Moves a value by `n` steps |
 | `reset(keys?)` | Resets the given settings to their defaults, or every saved setting if omitted |
 
-Settings in `driver.params` (`DRIVER_PARAMS`):
+Settings in `driver.params`:
 
 | Key | Default | Range | Description |
 | --- | --- | --- | --- |
-| `strength` | `1` | 0 to 1 | 3D strength. 0 is flat |
+| `strength` | `1` | 0 to 1 | Scale of the camera separation. Does not change the depth of stereo media such as SBS |
 | `ipd` | `null` | 50 to 80 mm | Eye spacing. `null` is automatic |
 | `distance` | `380` | 250 to 800 mm | Viewing distance when tracking is unavailable |
 | `phase` | `0` | −0.5 to 0.5 | Horizontal phase |
@@ -241,7 +241,6 @@ Settings in `driver.params` (`DRIVER_PARAMS`):
 | `stabilize` | `true` | | Reduce shaking |
 | `lead` | `0` | 0 to 60 ms | Motion prediction |
 | `mode` | `"stereo"` | `stereo` `labels` `border` | Test pattern |
-| `force` | `false` | | Interleave at sizes other than 3840×2160 |
 
 ### Constants
 
@@ -249,9 +248,6 @@ Settings in `driver.params` (`DRIVER_PARAMS`):
 | --- | --- | --- |
 | `PANEL_MM` | `{ w: 68.04, h: 136.08 }` | Panel size (mm) |
 | `APERTURE` | `{ w: 1080, h: 2160 }` | Image size per eye (px) |
-| `DEFAULT_DISTANCE_MM` | `380` | Default viewing distance |
-| `EYE_SEPARATION_MM` | `63` | Default eye spacing |
-| `panelViewport(w, h)` | | Function returning the part of the video signal that appears on the panel |
 
 ## Development
 
@@ -270,14 +266,13 @@ npm run build
 | `npm run serve` | Development server (http://localhost:8766/player/ ) |
 | `npm test` | Unit tests |
 | `npm run test:browser` | Rendering tests in a browser |
-| `npm run test:device` | Tests on a real device (starts the camera) |
 | `npm run build:core` | Builds the WASM (Rust 1.88 or later and `wasm32-unknown-unknown`) |
 | `npm run test:core` | Rust tests |
 
 When you push a version tag, GitHub Actions tests and builds it, then publishes it to Releases.
 
 ```sh
-npm version patch && git push --follow-tags
+npm version minor && git push --follow-tags   # patch for fixes only
 ```
 
 ## Notes

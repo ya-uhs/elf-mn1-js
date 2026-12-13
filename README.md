@@ -20,7 +20,7 @@ ELF-MN1 のセンサーと Web Serial で通信し、見ている人の目の位
 - ELF-MN1（USB-C で接続）
 - Chrome または Edge（Web Serial と WebGL2 を使います）
 
-動作を確認しているのは macOS の Chrome だけです。Windows と Linux では未確認です。
+macOS の Chrome で開発しています。Windows、Linux、Edge では未確認です。
 
 ## はじめかた
 
@@ -36,9 +36,9 @@ OS のディスプレイ設定で、ELF-MN1 を次のようにします。
 ### プレーヤーを使う
 
 1. [mn1-player.html をダウンロード](https://github.com/ya-uhs/elf-mn1-js/releases/latest/download/mn1-player.html)して、Chrome で開きます。
-2. **MN1 に接続**を押します。ポートの選択画面が 2 回出るので、ELF-MN1 を 1 つずつ選びます。
+2. **MN1 に接続**を押します。初回はポートの選択画面が 2 回出るので、ELF-MN1 を 1 つずつ選びます。
 3. **MN1 に表示**を押します。初回は、ウィンドウの管理の許可を求められるので許可します。
-4. 動画や写真をウィンドウにドロップします。
+4. 動画や写真をウィンドウにドロップします。**画面を共有**を押すと、ほかのウィンドウも映せます。
 
 ウィンドウがすでに ELF-MN1 の上にあるときは、3 のあとに出る**この画面を使う**を押します。
 
@@ -153,19 +153,19 @@ elf-mn1-js/
 
 | オプション | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `storageKey` | `string` | `"mn1-driver"` | 設定を保存する localStorage のキー |
+| `storageKey` | `string` | `"elf-mn1-js"` | 設定を保存する localStorage のキー |
 
 ### `MN1Driver`
 
 | メソッド・プロパティ | 説明 |
 | --- | --- |
-| `connect(progress?)` | センサーに接続します。クリックなどのユーザー操作の中で呼びます。`progress(n)` は、ポートを選ぶ前に選択済みの数（0、1）で呼ばれます |
-| `disconnect()` | センサーを止めて切断します |
+| `connect(progress?)` | センサーに接続します。クリックなどのユーザー操作の中で呼びます。`progress(n)` は、ポートを選ぶ前に選択済みの数（0、1）で呼ばれます。接続できないときは例外になります |
+| `disconnect()` | センサーを止めて切断します。接続の途中なら中止し、`connect()` は例外になります |
 | `connected` | 接続中なら `true` |
 | `show(element?, { current }?)` | ELF-MN1 に全画面で表示します。ユーザー操作の中で呼びます。画面を特定できないときは、`manual: true` の付いたエラーになります。`current: true` を渡すと、今の画面を使います |
 | `frame(near = 10, far = 3000)` | 現在の視点と描画サイズを返します。毎フレーム呼びます |
 | `status()` | 表示用の状態を `{ sensor, diagnostics, output }` の文字列で返します |
-| `visibleArea()` | ウィンドウのうち ELF-MN1 に映る範囲を `{ x, width }`（CSS ピクセル）で返します。映らないときは `null` です |
+| `visibleArea()` | ウィンドウのうち ELF-MN1 に映る範囲を `{ x, width }`（CSS ピクセル）で返します。映らないときは `null` です。ELF-MN1 がどの画面かわからないときは、3840×2160 の画面を ELF-MN1 とみなします |
 | `params` | 設定値の `ParamSet` |
 | `"change"` イベント | 接続や表示の状態が変わったときに発生します |
 
@@ -227,11 +227,11 @@ params.get("speed");   // 1
 | `nudge(key, n)` | 値を `step` の `n` 倍だけ動かします |
 | `reset(keys?)` | 指定した項目を初期値に戻します。省略すると、保存される項目をすべて戻します |
 
-`driver.params` の項目（`DRIVER_PARAMS`）:
+`driver.params` の項目:
 
 | キー | 既定値 | 範囲 | 説明 |
 | --- | --- | --- | --- |
-| `strength` | `1` | 0〜1 | 立体感。0 で平面 |
+| `strength` | `1` | 0〜1 | 左右のカメラの間隔の倍率。SBS などの映像そのものの立体感は変わりません |
 | `ipd` | `null` | 50〜80 mm | 目の間隔。`null` は自動 |
 | `distance` | `380` | 250〜800 mm | 追跡できないときの視聴距離 |
 | `phase` | `0` | −0.5〜0.5 | 左右位置 |
@@ -241,7 +241,6 @@ params.get("speed");   // 1
 | `stabilize` | `true` | | 揺れを抑える |
 | `lead` | `0` | 0〜60 ms | 動きの先読み |
 | `mode` | `"stereo"` | `stereo` `labels` `border` | 表示テスト |
-| `force` | `false` | | 3840×2160 以外でも合成して表示 |
 
 ### 定数
 
@@ -249,9 +248,6 @@ params.get("speed");   // 1
 | --- | --- | --- |
 | `PANEL_MM` | `{ w: 68.04, h: 136.08 }` | パネルの大きさ（mm） |
 | `APERTURE` | `{ w: 1080, h: 2160 }` | 片目の画像の大きさ（px） |
-| `DEFAULT_DISTANCE_MM` | `380` | 標準の視聴距離 |
-| `EYE_SEPARATION_MM` | `63` | 標準の目の間隔 |
-| `panelViewport(w, h)` | | 映像信号の中でパネルに映る範囲を返す関数 |
 
 ## 開発
 
@@ -270,14 +266,13 @@ npm run build
 | `npm run serve` | 開発用サーバー（http://localhost:8766/player/ ） |
 | `npm test` | 単体テスト |
 | `npm run test:browser` | ブラウザでの表示テスト |
-| `npm run test:device` | 実機テスト（カメラが動きます） |
 | `npm run build:core` | WASM のビルド（Rust 1.88 以降と `wasm32-unknown-unknown`） |
 | `npm run test:core` | Rust のテスト |
 
 バージョンのタグを push すると、GitHub Actions がテストとビルドを行い、Releases に公開します。
 
 ```sh
-npm version patch && git push --follow-tags
+npm version minor && git push --follow-tags   # 修正だけなら patch
 ```
 
 ## 注意事項
