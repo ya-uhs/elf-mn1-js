@@ -1,6 +1,6 @@
 {
   "name": "elf-mn1-js",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,13 @@
     ".": "./src/index.js",
     "./tools/bundle.mjs": "./tools/bundle.mjs"
   },
-  "files": ["src", "tools/bundle.mjs", "tools/embed-wasm.mjs", "LICENSE", "THIRD_PARTY.md"],
+  "files": [
+    "src",
+    "tools/bundle.mjs",
+    "tools/embed-wasm.mjs",
+    "LICENSE",
+    "THIRD_PARTY.md"
+  ],
   "scripts": {
     "build": "node tools/build.mjs",
     "build:core": "tools/build-core.sh",
