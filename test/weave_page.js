@@ -1,11 +1,10 @@
 // test/browser.mjs がブラウザの中で動かす部分。本番と同じ WeavePass（素の WebGL2）と ThreeWeave（three.js）で
 // 3840×2160 に描き、読み戻した画を SDK の CPU 版（WASM）と全画素で比べる。
 import * as THREE from "three";
-import { MN1Core } from "../src/core.js";
+import { CheckCore } from "./check_core.js";
 import { ThreeWeave } from "../src/three.js";
 import { WeavePass } from "../src/weave.js";
 import { APERTURE, panelViewport } from "../src/panel.js";
-import wasmSource from "../src/wasm-source.js";
 
 const W = 3840, H = 2160, PW = APERTURE.w, PH = APERTURE.h;
 const vp = panelViewport(W, H);
@@ -75,8 +74,8 @@ function compare(gpu, cpuRow, selection) {
 
 window.gpuName = () => { const gl = rawGL, e = gl.getExtension("WEBGL_debug_renderer_info"); return gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER); };
 
-window.compareWithSDK = async ({ how, calibration, poses }) => {
-  const core = await MN1Core.load(await wasmSource()), results = [];
+window.compareWithSDK = async ({ how, calibration, poses, wasm }) => {
+  const core = await CheckCore.load(Uint8Array.from(wasm)), results = [];
   core.setCalibration(Uint8Array.from(calibration));
   for (const { frame, temperature, guard = 0, phase = 0 } of poses) {
     // 補正・平滑化を通した両目の位置にするため、通知のフレームとして入れる

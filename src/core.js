@@ -15,7 +15,7 @@ export class MN1Core {
   /** source: WASM のバイト列（ArrayBuffer / Uint8Array） */
   static async load(source) {
     const { instance } = await WebAssembly.instantiate(source, {});
-    return new MN1Core(instance.exports);
+    return new this(instance.exports);
   }
 
   constructor(wasm) {
@@ -91,16 +91,5 @@ export class MN1Core {
       phase, guard, strength, ipd ?? NaN, gain ?? NaN)));
     const xyz = (i) => ({ x: f[i], y: f[i + 1], z: f[i + 2] });
     return { head: xyz(0), eyes: [xyz(3), xyz(6)], frusta: [f.slice(9, 13), f.slice(13, 17)], lens: f.slice(17, 41) };
-  }
-
-  /** 検証用: 直前の view について、パネルの y 行目（上から）の左目の割合（RGB × 1080）。SDK の CPU 版 */
-  weightsRow(y) { return this._floats(this.wasm.weights_row(y)); }
-
-  /** 検証用: y 行目の左右の画（RGBA8 × 1080）を SDK の CPU 版で合成する */
-  compositeRow(y, left, right) {
-    const n = left.length;
-    this._bytes(n).set(left);
-    this._bytes(n, n).set(right);
-    return this._bytes(this.wasm.composite_row(y), n * 2).slice();
   }
 }

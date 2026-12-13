@@ -4,18 +4,19 @@
 //      SBS 動画の左右の画がそれぞれの目の画素に届くか、調整が効くかまで
 // 使い方: npm run test:browser  /  node test/browser.mjs [swiftshader|metal|…（ANGLE の種類。既定 swiftshader）]
 // ブラウザは MN1_CHROME、Playwright の Chromium、Google Chrome の順に探す。MN1_SHOTS=ディレクトリ で画を残す。
-// local/calibration.bin（test/device.mjs で読んだ実機の値）があれば、それでも比べる。
+// local/calibration.bin（実機から読んだ値。コミットしない）があれば、それでも比べる。
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bundleJS } from "../tools/bundle.mjs";
 import { launch } from "./launch.mjs";
-import { MN1Core } from "../src/core.js";
+import { CheckCore } from "./check_core.js";
 import "./mock_serial.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const angle = process.argv[2] || "swiftshader", shots = process.env.MN1_SHOTS;
+const check = readFileSync(resolve(root, "test/mn1_core_check.wasm"));
 const { calibration, eyeFrame } = globalThis.makeFakeMN1;
 const browser = await launch(angle);
 try {
@@ -41,7 +42,7 @@ async function weave() {
   for (const how of ["raw", "three"]) {
     for (const [name, data] of sets) {
       const worst = { selection: 0, off1: 0, over1: 0 };
-      for (const { white: w, noise: n } of await p.evaluate((a) => window.compareWithSDK(a), { how, calibration: data, poses })) {
+      for (const { white: w, noise: n } of await p.evaluate((a) => window.compareWithSDK(a), { how, calibration: data, poses, wasm: [...check] })) {
         assert.equal(w.outside + n.outside, 0, "パネルの外が黒でない");
         assert.equal(w.subpixels, 1080 * 2160 * 3);
         assert.equal(w.over1 + n.over1, 0, "CPU 版と 2 階調以上違う");
@@ -123,7 +124,7 @@ async function player() {
   await p.waitForTimeout(400);
   await shot("4-sbs");
 
-  const core = await MN1Core.load(readFileSync(new URL("../src/mn1_core.wasm", import.meta.url)));
+  const core = await CheckCore.load(check);
   core.setCalibration(calibration());
   core.decode(1, eyeFrame(pose, 1, 1));
   assert.equal(core.track(1), 1);

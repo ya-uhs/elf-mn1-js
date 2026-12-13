@@ -9,14 +9,13 @@
 
 use elf_mn1_sdk::{
     Calibration, PanelPose, calibrated_pose,
-    display::{LEFT, PORTRAIT, StereoFrame, StereoSettings},
+    display::{StereoFrame, StereoSettings},
     protocol::{Decoder, EyePose, Frame, Notification},
 };
 use std::{cell::RefCell, io};
 
-/// 共有バッファの大きさ。1 行ぶんの RGBA（1080 画素）が 3 本入る
-pub const BUFFER_SIZE: usize = 16 * 1024;
-const ROW: usize = PORTRAIT[0] as usize * 4;
+/// 共有バッファの大きさ。検証用は 1 行ぶんの RGBA（1080 画素）が 3 本入る
+pub const BUFFER_SIZE: usize = if cfg!(feature = "check") { 16 } else { 4 } * 1024;
 
 /// 送ってよい要求の一覧（SDK の docs/protocol.md で実機の返事が確かめられているものだけ）。
 /// JS からは番号でしか選べないので、これ以外のフレームは作れない。
@@ -121,6 +120,7 @@ struct State {
     motion: Motion,
     /// 平滑化の [前, 後]
     tracked: Option<[PanelPose; 2]>,
+    #[cfg(feature = "check")]
     view: Option<StereoFrame>,
 }
 
@@ -134,6 +134,7 @@ impl State {
             stabilizer: Stabilizer::default(),
             motion: Motion::default(),
             tracked: None,
+            #[cfg(feature = "check")]
             view: None,
         }
     }
@@ -325,7 +326,10 @@ pub extern "C" fn view(
                 .apply(frame)
             }),
         };
-        s.view = result.as_ref().ok().copied();
+        #[cfg(feature = "check")]
+        {
+            s.view = result.as_ref().ok().copied();
+        }
         match result {
             Ok(frame) => {
                 let uniforms = frame.optics.uniforms();
@@ -341,35 +345,6 @@ pub extern "C" fn view(
     })
 }
 
-/// 検証用: パネルの y 行目（上から）の、左目の割合（RGB、f32 × 3 × 1080）を SDK の CPU 版で求める
-#[unsafe(no_mangle)]
-pub extern "C" fn weights_row(y: u32) -> i32 {
-    with(|s| {
-        let Some(frame) = s.view else { return 0 };
-        let row: Vec<f32> = (0..PORTRAIT[0])
-            .flat_map(|x| frame.optics.weights(LEFT + x, y).unwrap_or([f32::NAN; 3]))
-            .collect();
-        s.put_f32(row)
-    })
-}
-
-/// 検証用: y 行目の左右の画（RGBA8、バッファの先頭から左・右の順）を SDK の CPU 版で合成し、
-/// 続き（3 本目）に RGBA8 で書く
-#[unsafe(no_mangle)]
-pub extern "C" fn composite_row(y: u32) -> i32 {
-    with(|s| {
-        let Some(frame) = s.view else { return 0 };
-        let (input, output) = s.buffer.split_at_mut(ROW * 2);
-        let (left, right) = input.split_at(ROW);
-        let rgb = |p: &[u8]| [p[0], p[1], p[2]].map(|v| f32::from(v) / 255.0);
-        let pairs = left.chunks_exact(4).zip(right.chunks_exact(4));
-        for (x, ((l, r), out)) in pairs.zip(output.chunks_exact_mut(4)).enumerate() {
-            let c = frame.optics.composite(LEFT + x as u32, y, rgb(l), rgb(r));
-            for (o, v) in out.iter_mut().zip(c) {
-                *o = (v * 255.0).round() as u8;
-            }
-            out[3] = 255;
-        }
-        ROW as i32
-    })
-}
+/// 検証用の関数。直前の view の並べ替えを SDK の CPU 版で求める
+#[cfg(feature = "check")]
+mod check;
